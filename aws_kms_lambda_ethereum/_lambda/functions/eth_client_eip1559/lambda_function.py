@@ -44,9 +44,14 @@ def lambda_handler(event, context):
     #  "nonce": 0}
     elif operation == 'sign':
 
-        if not (event.get('dst_address') and event.get('amount', -1) >= 0 and event.get('nonce', -1) >= 0):
+        # dst_address is optional for CONTRACT CREATION: when it is absent,
+        # `data` must carry the init code and the signed tx omits the `to`
+        # field entirely. (An empty `to` is what makes the network execute
+        # `data` as init code — the zero address would be a regular call
+        # that burns the payload.)
+        if not ((event.get('dst_address') or event.get('data')) and event.get('amount', -1) >= 0 and event.get('nonce', -1) >= 0):
             return {'operation': 'sign',
-                    'error': 'missing parameter - sign requires amount, dst_address and nonce to be specified'}
+                    'error': 'missing parameter - sign requires amount, nonce and either dst_address or data (contract creation) to be specified'}
 
         # get key_id from environment varaible
         key_id = os.getenv('KMS_KEY_ID')
@@ -58,10 +63,13 @@ def lambda_handler(event, context):
         amount = event.get('amount')
 
         nonce = event.get('nonce')
+        # get the call data
+        data = event.get('data')
 
         # optional params
         chainid = event.get('chainid')
         type = event.get('type')
+        gas_limit = event.get('gas_limit')
         max_fee_per_gas = event.get('max_fee_per_gas')
         max_priority_fee_per_gas = event.get('max_priority_fee_per_gas')
 
@@ -77,8 +85,10 @@ def lambda_handler(event, context):
                                   nonce=nonce,
                                   chainid=chainid,
                                   type=type,
+                                  gas_limit=gas_limit,
                                   max_fee_per_gas=max_fee_per_gas,
-                                  max_priority_fee_per_gas=max_priority_fee_per_gas)
+                                  max_priority_fee_per_gas=max_priority_fee_per_gas,
+                                  data=data)
 
         # assemble Ethereum transaction and sign it offline
         raw_tx_signed_hash, raw_tx_signed_payload = assemble_tx(tx_params=tx_params,
